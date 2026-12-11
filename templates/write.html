@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>글쓰기</h1>
+<form id="post-form">
+  <input name="author" placeholder="작성자" required>
+  <input name="title" placeholder="제목" required>
+  <textarea name="body" placeholder="본문" required></textarea>
+  <input name="tags" placeholder="태그 (쉼표로 구분)">
+  <button type="button" id="check-btn">AI로 점검</button>
+  <button type="submit">저장</button>
+</form>
+<div id="check-result"></div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/write.js') }}"></script>
+{% endblock %}

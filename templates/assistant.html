@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>AI 도우미</h1>
+<form id="ask-form">
+  <textarea name="question" placeholder="질문을 입력하세요" required></textarea>
+  <button type="submit">질문하기</button>
+</form>
+<div id="answer"></div>
+<h2>참고 게시글</h2>
+<ul id="sources"></ul>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/assistant.js') }}"></script>
+{% endblock %}
