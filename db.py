@@ -29,6 +29,16 @@ CREATE TABLE IF NOT EXISTS chunks (
     embedding TEXT,
     UNIQUE (post_id, chunk_index)
 );
+-- MCP tool 호출 로그
+CREATE TABLE IF NOT EXISTS tool_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    tool TEXT NOT NULL,
+    args TEXT NOT NULL,
+    ok INTEGER NOT NULL,
+    error TEXT,
+    duration_ms INTEGER NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
 """
 
 
