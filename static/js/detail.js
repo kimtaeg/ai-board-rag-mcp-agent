@@ -9,14 +9,22 @@ async function load() {
     return;
   }
   document.getElementById("title").textContent = post.title;
-  document.getElementById("meta").textContent =
-    `${post.author} · ${post.created_at} · ${post.tags.join(", ")}`;
+  const meta = document.getElementById("meta");
+  meta.replaceChildren(`${post.author} · ${post.created_at.slice(0, 16)}`);
+  for (const t of post.tags) {
+    const chip = document.createElement("span");
+    chip.className = "tag";
+    chip.textContent = t;
+    meta.append(chip);
+  }
   document.getElementById("body").textContent = post.body;
   const list = document.getElementById("comment-list");
   list.replaceChildren(
     ...post.comments.map((c) => {
       const li = document.createElement("li");
-      li.textContent = `${c.author}: ${c.body}`;
+      const who = document.createElement("strong");
+      who.textContent = c.author;
+      li.append(who, ` ${c.body}`);
       return li;
     })
   );
