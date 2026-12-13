@@ -7,11 +7,15 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body>
-    <nav>
-        <a href="/">목록</a>
-        <a href="/write">글쓰기</a>
-        <a href="/assistant">AI 도우미</a>
-    </nav>
+    <header class="site-header">
+        <nav>
+            <a href="/" class="brand">AI 게시판</a>
+            {% set path = request.path %}
+            <a href="/" {% if path == '/' or path.startswith('/posts') %}aria-current="page"{% endif %}>목록</a>
+            <a href="/write" {% if path == '/write' %}aria-current="page"{% endif %}>글쓰기</a>
+            <a href="/assistant" {% if path == '/assistant' %}aria-current="page"{% endif %}>AI 도우미</a>
+        </nav>
+    </header>
     <main>{% block content %}{% endblock %}</main>
     {% block scripts %}{% endblock %}
 </body>
