@@ -2,7 +2,7 @@
 from rag.llm import chat, embed
 from rag.search import search
 
-TOP_K = 4
+TOP_K = 5  # 글이 짧아 chunk가 작음: 조금 넉넉히 가져오고 MIN_SCORE로 거름
 # 이 점수보다 낮은 chunk는 근거로 쓰지 않는다 (text-embedding-3-small 기준 대략값, 써 보면서 조정)
 MIN_SCORE = 0.3
 
