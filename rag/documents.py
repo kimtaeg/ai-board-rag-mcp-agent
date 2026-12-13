@@ -3,7 +3,9 @@ import json
 import re
 
 CHUNK_SIZE = 300  # 글자 수
-OVERLAP_SENTENCES = 1  # 다음 chunk에 앞 chunk의 마지막 문장을 겹쳐 넣음
+OVERLAP_RATIO = 0.15  # 앞 chunk 끝부분을 chunk 크기의 15%(45자)만큼 다음 chunk에 겹쳐 넣음
+# Recursive 분할: 문단 -> 줄 -> 문장 -> 단어 순으로, 큰 단위가 size를 넘을 때만 더 작게 나눈다
+SEPARATORS = [r"\n\s*\n", r"\n", r"(?<=[.!?])\s+", r" +"]
 
 
 def post_to_document(post, comments=()):
@@ -17,27 +19,46 @@ def post_to_document(post, comments=()):
     return "\n".join(lines)
 
 
-def split_sentences(text):
-    return [s for s in re.split(r"(?<=[.!?])\s+|\n+", text) if s.strip()]
-
-
-def chunk_text(text, size=CHUNK_SIZE, overlap=OVERLAP_SENTENCES):
-    """문장 단위로 size 글자 이하가 되게 묶는다. size보다 긴 문장은 잘라서 넣는다."""
-    sentences = []
-    for s in split_sentences(text):
-        sentences += [s[i:i + size] for i in range(0, len(s), size)]
-
-    chunks, current = [], []
-    for s in sentences:
-        if current and len(" ".join(current + [s])) > size:
-            chunks.append(" ".join(current))
-            current = current[-overlap:] if overlap else []
-            if len(" ".join(current + [s])) > size:
-                current = []
-        current.append(s)
+def _split(text, size, separators):
+    """큰 구분자부터 시도해서, size보다 긴 조각만 더 작은 구분자로 다시 나눈다."""
+    if len(text) <= size:
+        return [text]
+    if not separators:  # 더 나눌 구분자가 없으면 글자 수로 자른다
+        return [text[i:i + size] for i in range(0, len(text), size)]
+    sep, rest = separators[0], separators[1:]
+    parts = [p.strip() for p in re.split(sep, text) if p.strip()]
+    if len(parts) <= 1:
+        return _split(text, size, rest)
+    joiner = "\n" if sep.startswith(r"\n") else " "  # 문단·줄로 나눈 건 줄바꿈으로 다시 이음
+    chunks, current = [], ""
+    for part in parts:
+        for piece in _split(part, size, rest):
+            candidate = f"{current}{joiner}{piece}" if current else piece
+            if len(candidate) <= size:
+                current = candidate
+            else:
+                chunks.append(current)
+                current = piece
     if current:
-        chunks.append(" ".join(current))
+        chunks.append(current)
     return chunks
+
+
+def _tail(text, n):
+    """text의 마지막 n글자 이내를, 단어 중간에서 시작하지 않게 잘라 낸다."""
+    tail = text[-n:]
+    space = tail.find(" ")
+    return tail[space + 1:] if len(text) > n and 0 <= space < len(tail) - 1 else tail
+
+
+def chunk_text(text, size=CHUNK_SIZE, overlap_ratio=OVERLAP_RATIO):
+    """Recursive 분할 후, 앞 chunk의 끝부분(size의 overlap_ratio만큼)을 다음 chunk 앞에 붙인다.
+    결과 chunk는 모두 size 글자 이하."""
+    overlap = int(size * overlap_ratio)
+    base = _split(text.strip(), size - overlap - 1, SEPARATORS)  # -1: 겹친 부분과 잇는 공백
+    if not overlap:
+        return base
+    return base[:1] + [f"{_tail(prev, overlap)} {cur}" for prev, cur in zip(base, base[1:])]
 
 
 def post_chunks(conn, post_id):
