@@ -2,11 +2,10 @@
 from rag.llm import chat, embed
 from rag.search import search
 
-# rag/eval.py 결과(2026-12-14, text-embedding-3-small, seed 30개)로 정함. 글이 많아지면 다시 돌려서 조정.
-# k=5: 정답 포함 94%, 프롬프트에 들어가는 글 평균 3.2개. k=8은 100%지만 이득 본 질문이 1개뿐이고
-# 관련 없는 글이 섞여 답이 애매해지는 경우가 있어 일반적인 범위(3~5)로 둠
+# rag/eval.py 결과(2026-12-14, text-embedding-3-small, seed 33개 중 3개는 여러 chunk인 긴 글)로 정함.
+# 정답 포함: k=3부터 96%이고 k=8까지 그대로라 더 늘려도 이득 없음. 긴 글은 chunk 여러 개를 차지하므로 여유 있게 5
 TOP_K = 5
-# 정답 글 최저 점수 0.329 / 근거 없는 질문 최고 점수 0.308 사이. 이보다 낮은 chunk는 근거로 안 씀
+# 정답 글 최저 점수 0.329 / 근거 없는 질문 최고 점수 0.309 사이. 이보다 낮은 chunk는 근거로 안 씀
 MIN_SCORE = 0.32
 
 NO_INDEX = "아직 검색할 문서가 없습니다. python -m rag.build_index로 게시글을 먼저 임베딩해 주세요."

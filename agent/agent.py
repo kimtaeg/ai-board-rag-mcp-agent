@@ -13,6 +13,7 @@ import time
 from mcp_tools.tools import call_tool, openai_schemas
 from rag.llm import chat_with_tools
 
+# 2026-12-14 실측(유형별 15개 요청 x 2회, temperature 0): LLM 호출 2~5번, 최대는 글 수정 점검 5번 -> 여유 1
 MAX_STEPS = 6
 MAX_CALLS_PER_TOOL = 3
 
