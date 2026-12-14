@@ -32,37 +32,12 @@ const form = document.getElementById("post-form");
 const checkBtn = document.getElementById("check-btn");
 const resultEl = document.getElementById("check-result");
 
-const TOOL_LABELS = { search_posts: "게시글 검색", get_post: "상세 조회", recommend_tags: "태그 추천" };
-const EVENT_LABELS = { classify: "분류", tool_call: "tool 실행", tool_error: "tool 오류", blocked: "차단", final: "최종 답" };
-
-function el(tag, attrs = {}, ...children) {
-  const node = document.createElement(tag);
-  Object.assign(node, attrs);
-  node.append(...children.filter((c) => c != null));
-  return node;
-}
-
-function section(title, ...children) {
-  return el("section", { className: "check-section" }, el("h3", {}, title), ...children);
-}
-
 function currentTags() {
   return form.tags.value.split(",").map((t) => t.trim()).filter(Boolean);
 }
 
 function addTags(tags) {
   form.tags.value = [...new Set([...currentTags(), ...tags])].join(", ");
-}
-
-function logLine(e) {
-  const parts = [`#${e.step}`, EVENT_LABELS[e.event] || e.event];
-  if (e.label) parts.push(e.label);
-  if (e.tool) parts.push(`${e.tool}(${typeof e.args === "string" ? e.args : JSON.stringify(e.args)})`);
-  if (e.ok === false || e.error) parts.push(`실패: ${e.error}`);
-  if (e.reason) parts.push(e.reason);
-  if (e.forced) parts.push("(반복 한도 도달, 강제 종료)");
-  parts.push(`${e.ms}ms`);
-  return el("li", { className: e.event }, parts.join(" · "));
 }
 
 function render(data) {
@@ -104,13 +79,7 @@ function render(data) {
   // 글 점검 형식이 아닌 답이 오면 그대로 보여 준다
   if (r.answer && !r.duplicate) nodes.push(el("p", {}, r.answer));
 
-  nodes.push(section("사용한 tool", el("div", { className: "tags" },
-    ...(data.tools_used.length ? data.tools_used.map((t) => el("span", { className: "tag" }, TOOL_LABELS[t] || t))
-      : [el("span", { className: "muted" }, "없음")]))));
-
-  nodes.push(el("details", { className: "agent-log" },
-    el("summary", {}, `실행 로그 (${data.label} · ${data.log.length}단계 · ${data.stopped === "final" ? "정상 종료" : "반복 한도 도달"})`),
-    el("ol", {}, ...data.log.map(logLine))));
+  nodes.push(toolsSection(data), logDetails(data));
 
   resultEl.replaceChildren(...nodes);
 }

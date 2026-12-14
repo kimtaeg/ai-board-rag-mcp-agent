@@ -2,13 +2,19 @@
 {% block content %}
 <h1>AI 도우미</h1>
 <form id="ask-form">
-  <textarea name="question" placeholder="질문을 입력하세요" required></textarea>
+  <textarea name="request" placeholder="게시판에 대해 무엇이든 물어보세요" required maxlength="500"></textarea>
+  <div class="examples">
+    <span class="muted">예시</span>
+    <button type="button" class="tag">priority donation이 왜 필요해?</button>
+    <button type="button" class="tag">malloc 관련 글 찾아줘</button>
+    <button type="button" class="tag">5번 글 요약해줘</button>
+    <button type="button" class="tag">레드블랙트리 글에 어울리는 태그 알려줘</button>
+  </div>
   <button type="submit">질문하기</button>
 </form>
 <div id="answer"></div>
-<h2>참고 게시글</h2>
-<ul id="sources"></ul>
 {% endblock %}
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/agent-ui.js') }}"></script>
 <script src="{{ url_for('static', filename='js/assistant.js') }}"></script>
 {% endblock %}
