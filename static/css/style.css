@@ -249,3 +249,23 @@ h2:has(+ #sources:empty) { display: none; }  /* 질문 전에는 제목 숨김 *
   th:nth-child(3), td:nth-child(3), th:nth-child(4), td:nth-child(4) { display: none; }
   article, #post-form, #ask-form { padding: 1.1rem; }
 }
+
+/* ---------- AI로 점검 결과 ---------- */
+.muted { color: var(--muted); }
+.error { color: var(--danger); margin: 0; }
+.verdict { padding: 0.8rem 1rem; border-radius: 8px; }
+.verdict.ok { background: color-mix(in srgb, #16a34a 12%, transparent); }
+.verdict.warn { background: color-mix(in srgb, #f59e0b 18%, transparent); }
+.check-summary { margin: 0.75rem 0 0; }
+.check-section { margin-top: 1.25rem; }
+.check-section h3 { font-size: 0.85rem; color: var(--muted); margin: 0 0 0.4rem; font-weight: 600; }
+.related { margin: 0; padding-left: 1.1rem; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
+button.small { padding: 0.3rem 0.7rem; font-size: 0.85rem; align-self: auto; }
+button.tag { border: none; cursor: pointer; font: inherit; font-size: 0.78rem; }
+button.tag:hover { background: var(--accent); color: #fff; }
+.agent-log { margin-top: 1.25rem; font-size: 0.85rem; }
+.agent-log summary { cursor: pointer; color: var(--muted); }
+.agent-log ol { margin: 0.5rem 0 0; padding-left: 1.2rem; color: var(--muted); }
+.agent-log li.blocked, .agent-log li.tool_error { color: #b45309; }
+.agent-log li.final { color: var(--text); font-weight: 600; }

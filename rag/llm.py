@@ -31,6 +31,21 @@ def chat(messages, **kwargs):
     return res.choices[0].message.content
 
 
+def chat_with_tools(messages, tools, json_mode=False):
+    """tool 호출이 가능한 채팅 한 번. -> {"content": str|None, "tool_calls": [{"id", "name", "arguments"}]}
+    tools가 비어 있으면 tool 없이 답만 받는다. json_mode면 답을 JSON 객체로 받는다."""
+    kwargs = {"tools": tools} if tools else {}
+    if json_mode:
+        kwargs["response_format"] = {"type": "json_object"}
+    msg = client().chat.completions.create(model=CHAT_MODEL, messages=messages, **kwargs).choices[0].message
+    return {
+        "content": msg.content,
+        "tool_calls": [
+            {"id": c.id, "name": c.function.name, "arguments": c.function.arguments} for c in (msg.tool_calls or [])
+        ],
+    }
+
+
 def embed(texts):
     """문자열 리스트 -> 벡터 리스트 (입력 순서 유지)"""
     if not texts:
