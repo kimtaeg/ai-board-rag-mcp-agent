@@ -226,9 +226,8 @@ button:disabled { opacity: 0.55; cursor: wait; }
 
 /* ---------- AI 도우미 ---------- */
 #answer:not(:empty) { margin-top: 1.25rem; white-space: pre-wrap; }
-#sources { list-style: none; padding: 0; margin: 0; }
-h2:has(+ #sources:empty) { display: none; }  /* 질문 전에는 제목 숨김 */
-#sources li {
+.sources { list-style: none; padding: 0; margin: 0; }
+.sources li {
   background: var(--surface);
   border: 1px solid var(--border);
   border-left: 3px solid var(--accent);
@@ -238,7 +237,7 @@ h2:has(+ #sources:empty) { display: none; }  /* 질문 전에는 제목 숨김 *
   color: var(--muted);
   font-size: 0.9rem;
 }
-#sources li a { font-weight: 600; margin-right: 0.25rem; }
+.sources li a { font-weight: 600; margin-right: 0.25rem; }
 #check-result:not(:empty) { margin-top: 1.25rem; }
 
 /* ---------- 모바일 ---------- */
@@ -285,3 +284,17 @@ button.danger { background: var(--surface); color: var(--danger); border-color: 
 button.danger:hover { background: color-mix(in srgb, var(--danger) 10%, transparent); }
 #summary-result { white-space: pre-wrap; }
 #summary-result.error { background: none; padding: 0; }
+
+/* ---------- AI 도우미 (에이전트) ---------- */
+.examples { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; font-size: 0.85rem; }
+.examples .tag { padding: 0.25rem 0.65rem; }
+.type-badge {
+  display: inline-block;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.15rem 0.65rem;
+}
+.answer-text { white-space: pre-wrap; margin: 0.75rem 0 0; }

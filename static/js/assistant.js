@@ -1,35 +1,60 @@
-// AI 도우미: 질문 -> 답변 + 출처 게시글
+// AI 도우미: 요청 -> 에이전트(유형 분류 -> tool 호출) -> 답변 + 참고 게시글 + 사용한 tool + 실행 로그
+const askForm = document.getElementById("ask-form");
 const answerEl = document.getElementById("answer");
-const sourcesEl = document.getElementById("sources");
 
-document.getElementById("ask-form").addEventListener("submit", async (e) => {
+// 예시 버튼: 누르면 입력칸에 채움
+for (const ex of askForm.querySelectorAll(".examples .tag")) {
+  ex.addEventListener("click", () => {
+    askForm.request.value = ex.textContent;
+    askForm.request.focus();
+  });
+}
+
+// 결과에 나온 글 번호들 (형식이 유형마다 달라서 한곳에 모음)
+function postIdsOf(r) {
+  const ids = [...(r.post_ids || []), ...(r.related_posts || []).map((p) => p.id)];
+  if (r.duplicate?.is_duplicate && r.duplicate.post_id) ids.unshift(r.duplicate.post_id);
+  return [...new Set(ids.filter(Number.isInteger))];
+}
+
+async function sourcesSection(ids) {
+  if (!ids.length) return null;
+  const titles = Object.fromEntries((await (await fetch("/api/posts")).json()).map((p) => [p.id, p.title]));
+  const items = ids.filter((id) => titles[id]).map((id) =>
+    el("li", {}, el("a", { href: `/posts/${id}` }, `${id}번 · ${titles[id]}`)));
+  return items.length ? section("참고 게시글", el("ul", { className: "sources" }, ...items)) : null;
+}
+
+async function render(data) {
+  const r = data.result || {};
+  const nodes = [el("span", { className: "type-badge" }, `요청 유형: ${data.label}`)];
+  const text = r.answer || r.summary || r.duplicate?.reason;
+  if (text) nodes.push(el("p", { className: "answer-text" }, text));
+  if (r.improved_title) nodes.push(section("개선 제목", el("p", {}, r.improved_title)));
+  if (r.recommended_tags?.length) {
+    nodes.push(section("추천 태그", el("div", { className: "tags" },
+      ...r.recommended_tags.map((t) => el("span", { className: "tag" }, t)))));
+  }
+  nodes.push(await sourcesSection(postIdsOf(r)), toolsSection(data), logDetails(data));
+  answerEl.replaceChildren(...nodes.filter(Boolean));
+}
+
+askForm.addEventListener("submit", async (e) => {
   e.preventDefault();
-  const button = e.target.querySelector("button");
+  const button = askForm.querySelector('button[type="submit"]');
   button.disabled = true;
-  answerEl.textContent = "답변을 만드는 중...";
-  sourcesEl.replaceChildren();
+  answerEl.replaceChildren(el("p", { className: "muted" }, "에이전트가 요청을 분류하고 게시글을 찾는 중입니다..."));
   try {
-    const res = await fetch("/api/rag/ask", {
+    const res = await fetch("/api/agent/run", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(Object.fromEntries(new FormData(e.target))),
+      body: JSON.stringify({ request: askForm.request.value }),
     });
     const data = await res.json();
-    if (!res.ok) {
-      answerEl.textContent = data.error;
-      return;
-    }
-    answerEl.textContent = data.answer;
-    for (const s of data.sources) {
-      const li = document.createElement("li");
-      const link = document.createElement("a");
-      link.href = `/posts/${s.post_id}`;
-      link.textContent = `[${s.ref}] ${s.title}`;
-      li.append(link, ` (유사도 ${s.score}) — ${s.snippet}`);
-      sourcesEl.append(li);
-    }
+    if (!res.ok) return answerEl.replaceChildren(el("p", { className: "error" }, data.error));
+    await render(data);
   } catch {
-    answerEl.textContent = "서버에 연결하지 못했습니다.";
+    answerEl.replaceChildren(el("p", { className: "error" }, "서버에 연결하지 못했습니다."));
   } finally {
     button.disabled = false;
   }
