@@ -102,6 +102,23 @@ TOOLS = {
 }
 
 
+def openai_schemas(names):
+    """TOOLS 정의를 OpenAI function calling 형식으로 바꾼다 (에이전트용)."""
+    out = []
+    for name in names:
+        spec = TOOLS[name]
+        props = {
+            p: {"type": r["type"], "description": r["description"]}
+            for p, r in spec["params"].items()
+        }
+        required = [p for p, r in spec["params"].items() if r.get("required")]
+        out.append({"type": "function", "function": {
+            "name": name, "description": spec["description"],
+            "parameters": {"type": "object", "properties": props, "required": required},
+        }})
+    return out
+
+
 def validate(spec, args):
     if not isinstance(args, dict):
         raise ToolError("invalid_input", "인자는 객체(JSON object)여야 합니다.")

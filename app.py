@@ -1,6 +1,7 @@
 # Flask 앱, 라우트와 API
 from flask import Flask, jsonify, render_template, request
 
+from agent.agent import run_agent
 from db import get_conn, init_db
 from rag.answer import ask
 from rag.documents import index_post
@@ -151,6 +152,33 @@ def rag_ask():
     except Exception:
         app.logger.exception("RAG 질의 실패")
         return error("AI 응답을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.", 502)
+
+
+@app.post("/api/agent/run")
+def agent_run():
+    """요청 문장(request) 또는 작성 중인 글(title, body, tags)을 받아 에이전트를 돌린다."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return error("JSON 본문이 필요합니다.", 400)
+    fields = {}
+    for name, limit in {"request": 500, "title": 100, "body": 5000, "tags": 200}.items():
+        value = data.get(name, "")
+        if not isinstance(value, str):
+            return error(f"{name}은(는) 문자열이어야 합니다.", 400)
+        if len(value) > limit:
+            return error(f"{name}은(는) {limit}자 이하여야 합니다.", 400)
+        fields[name] = value.strip()
+    if not (fields["request"] or fields["title"] or fields["body"]):
+        return error("request 또는 title/body를 입력하세요.", 400)
+    try:
+        result = run_agent(**fields)
+    except LLMNotConfigured as e:
+        return error(str(e), 503)
+    except Exception:
+        app.logger.exception("에이전트 실행 실패")
+        return error("에이전트 실행에 실패했습니다. 잠시 후 다시 시도해 주세요.", 502)
+    app.logger.info("agent %s stopped=%s tools=%s", result["type"], result["stopped"], result["tools_used"])
+    return jsonify(result)
 
 
 if __name__ == "__main__":

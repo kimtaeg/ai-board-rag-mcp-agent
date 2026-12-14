@@ -2,9 +2,11 @@
 from rag.llm import chat, embed
 from rag.search import search
 
-TOP_K = 5  # 글이 짧아 chunk가 작음: 조금 넉넉히 가져오고 MIN_SCORE로 거름
-# 이 점수보다 낮은 chunk는 근거로 쓰지 않는다 (text-embedding-3-small 기준 대략값, 써 보면서 조정)
-MIN_SCORE = 0.3
+# rag/eval.py 결과(2026-12-14, text-embedding-3-small, seed 30개)로 정함. 글이 많아지면 다시 돌려서 조정.
+# k=8: 정답 포함 100%(k=5는 94%), MIN_SCORE로 걸러서 프롬프트에 들어가는 글은 평균 4개
+TOP_K = 8
+# 정답 글 최저 점수 0.329 / 근거 없는 질문 최고 점수 0.308 사이. 이보다 낮은 chunk는 근거로 안 씀
+MIN_SCORE = 0.32
 
 NO_INDEX = "아직 검색할 문서가 없습니다. python -m rag.build_index로 게시글을 먼저 임베딩해 주세요."
 NO_EVIDENCE = "게시글에서 이 질문에 답할 근거를 찾지 못했습니다."
