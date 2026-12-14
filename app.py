@@ -1,11 +1,13 @@
 # Flask 앱, 라우트와 API
+import json
+
 from flask import Flask, jsonify, render_template, request
 
 from agent.agent import run_agent
 from db import get_conn, init_db
 from rag.answer import ask
 from rag.documents import index_post
-from rag.llm import LLMNotConfigured, embed
+from rag.llm import LLMNotConfigured, chat, embed
 
 app = Flask(__name__)
 app.json.ensure_ascii = False
@@ -71,7 +73,12 @@ def detail(post_id):
 
 @app.route("/write")
 def write():
-    return render_template("write.html")
+    return render_template("write.html", post_id=None)
+
+
+@app.route("/posts/<int:post_id>/edit")
+def edit(post_id):
+    return render_template("write.html", post_id=post_id)
 
 
 @app.route("/assistant")
@@ -118,6 +125,56 @@ def get_post(post_id):
     result = post_dict(post)
     result["comments"] = [dict(c) for c in comments]
     return jsonify(result)
+
+
+@app.put("/api/posts/<int:post_id>")
+def update_post(post_id):
+    fields, err = read_fields(request.get_json(silent=True), ["author", "title", "body"])
+    if err:
+        return error(err, 400)
+    with get_conn() as conn:
+        cur = conn.execute(
+            "UPDATE posts SET title = ?, author = ?, body = ?, tags = ? WHERE id = ?",
+            (fields["title"], fields["author"], fields["body"], normalize_tags(fields["tags"]), post_id),
+        )
+    if cur.rowcount == 0:
+        return error("게시글을 찾을 수 없습니다.", 404)
+    reindex(post_id)
+    return jsonify({"id": post_id})
+
+
+@app.delete("/api/posts/<int:post_id>")
+def delete_post(post_id):
+    # 댓글과 RAG chunk는 외래 키 ON DELETE CASCADE로 같이 지워진다
+    with get_conn() as conn:
+        cur = conn.execute("DELETE FROM posts WHERE id = ?", (post_id,))
+    if cur.rowcount == 0:
+        return error("게시글을 찾을 수 없습니다.", 404)
+    return jsonify({"deleted": post_id})
+
+
+SUMMARY_PROMPT = """다음 게시글을 한국어 3줄 이내로 요약한다. 글에 없는 내용은 덧붙이지 않는다.
+댓글이 있으면 마지막 줄에 댓글 반응을 한 줄로 정리한다."""
+
+
+@app.post("/api/posts/<int:post_id>/summary")
+def summarize_post(post_id):
+    with get_conn() as conn:
+        post = conn.execute("SELECT * FROM posts WHERE id = ?", (post_id,)).fetchone()
+        if post is None:
+            return error("게시글을 찾을 수 없습니다.", 404)
+        comments = conn.execute("SELECT author, body FROM comments WHERE post_id = ? ORDER BY id", (post_id,)).fetchall()
+    text = f"제목: {post['title']}\n\n{post['body']}"
+    if comments:
+        text += "\n\n댓글:\n" + "\n".join(f"- {c['author']}: {c['body']}" for c in comments)
+    try:
+        summary = chat([{"role": "system", "content": SUMMARY_PROMPT}, {"role": "user", "content": text}])
+    except LLMNotConfigured as e:
+        return error(str(e), 503)
+    except Exception:
+        app.logger.exception("게시글 %s 요약 실패", post_id)
+        return error("요약을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.", 502)
+    return jsonify({"summary": summary})
 
 
 @app.post("/api/posts/<int:post_id>/comments")
@@ -170,6 +227,10 @@ def agent_run():
         fields[name] = value.strip()
     if not (fields["request"] or fields["title"] or fields["body"]):
         return error("request 또는 title/body를 입력하세요.", 400)
+    editing = data.get("editing_post_id")  # 수정 화면에서 점검할 때: 자기 자신을 중복으로 잡지 않게
+    if editing is not None and (isinstance(editing, bool) or not isinstance(editing, int) or editing < 1):
+        return error("editing_post_id는 1 이상의 정수여야 합니다.", 400)
+    fields["editing_post_id"] = editing
     try:
         result = run_agent(**fields)
     except LLMNotConfigured as e:
@@ -177,7 +238,15 @@ def agent_run():
     except Exception:
         app.logger.exception("에이전트 실행 실패")
         return error("에이전트 실행에 실패했습니다. 잠시 후 다시 시도해 주세요.", 502)
-    app.logger.info("agent %s stopped=%s tools=%s", result["type"], result["stopped"], result["tools_used"])
+    to_json = lambda v: json.dumps(v, ensure_ascii=False)
+    with get_conn() as conn:
+        cur = conn.execute(
+            "INSERT INTO agent_runs (type, input, tools_used, stopped, log, result) VALUES (?, ?, ?, ?, ?, ?)",
+            (result["type"], to_json(fields), to_json(result["tools_used"]), result["stopped"],
+             to_json(result["log"]), to_json(result["result"])),
+        )
+    result["run_id"] = cur.lastrowid
+    app.logger.info("agent run %s %s stopped=%s tools=%s", cur.lastrowid, result["type"], result["stopped"], result["tools_used"])
     return jsonify(result)
 
 

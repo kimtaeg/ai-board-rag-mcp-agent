@@ -4,7 +4,13 @@
   <h1 id="title"></h1>
   <p id="meta"></p>
   <div id="body"></div>
-  <button id="summary-btn">AI 요약</button>
+  <div class="actions">
+    <button type="button" id="summary-btn">AI 요약</button>
+    <span class="post-admin">
+      <a href="/posts/{{ post_id }}/edit" class="button-link">수정</a>
+      <button type="button" id="delete-btn" class="danger">삭제</button>
+    </span>
+  </div>
   <div id="summary-result"></div>
 </article>
 <section>

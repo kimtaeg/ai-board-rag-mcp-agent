@@ -21,10 +21,16 @@ MAX_CALLS_PER_TOOL = 3
 TYPES = {
     "post_check": {
         "label": "글 점검",
-        "tools": ["search_posts", "get_post", "recommend_tags"],
+        "tools": ["find_similar_posts", "search_posts", "get_post", "recommend_tags"],
         "goal": (
-            "작성 중인 글을 점검한다. search_posts로 비슷한 글을 찾고, 필요하면 get_post로 내용을 확인해서 중복인지 판단한다. "
-            "recommend_tags로 태그를 추천받는다. 마지막에 아래 JSON으로만 답한다.\n"
+            "작성 중인 글을 점검한다.\n"
+            "1) find_similar_posts(제목+본문)로 뜻이 비슷한 글 후보를 찾는다. 실패하면 search_posts로 키워드 검색한다.\n"
+            "2) 유사도만으로 중복을 정하지 않는다. 같은 주제의 다른 내용도 0.6 가까이 나오고, 표현이 다른 중복은 0.4대도 나온다. "
+            "상위 후보 3개의 snippet을 모두 비교하고(점수 1등이 정답이 아닐 수 있다), 가장 비슷한 후보는 get_post로 전체를 읽는다. "
+            "다루는 문제와 해결 방법이 사실상 같을 때만 중복으로 판단한다. "
+            "같은 과목·프로젝트(예: 둘 다 Pintos 스레드)라도 다루는 문제가 다르면(예: 스케줄링 vs priority donation) 중복이 아니라 관련 글이다.\n"
+            "3) recommend_tags로 태그를 추천받는다.\n"
+            "마지막에 아래 JSON으로만 답한다.\n"
             '{"duplicate": {"is_duplicate": bool, "post_id": int|null, "reason": str}, '
             '"related_posts": [{"id": int, "title": str, "reason": str}], '
             '"improved_title": str, "recommended_tags": [str], "summary": str}'
@@ -42,8 +48,8 @@ TYPES = {
     },
     "search": {
         "label": "글 찾기",
-        "tools": ["search_posts", "get_post"],
-        "goal": 'search_posts로 관련 글을 찾아 목록과 이유를 정리한다. 마지막에 {"answer": str, "post_ids": [int]} JSON으로만 답한다.',
+        "tools": ["search_posts", "find_similar_posts", "get_post"],
+        "goal": 'search_posts(키워드)나 find_similar_posts(의미)로 관련 글을 찾아 목록과 이유를 정리한다. 마지막에 {"answer": str, "post_ids": [int]} JSON으로만 답한다.',
     },
     "qa": {
         "label": "게시글 기반 질문",
@@ -83,10 +89,13 @@ SYSTEM_PROMPT = """너는 게시판 도우미 에이전트다. 요청 유형: {l
 - 충분히 알았으면 tool을 더 부르지 말고 바로 최종 JSON을 낸다."""
 
 
-def build_user_message(request, title, body, tags):
+def build_user_message(request, title, body, tags, editing_post_id=None):
     parts = [f"요청: {request}"] if request else []
     if title or body:
         parts.append(f"작성 중인 글\n제목: {title}\n태그: {tags}\n본문:\n{body}")
+    if editing_post_id:
+        parts.append(f"이 글은 {editing_post_id}번 글을 수정하는 중이다. "
+                     f"{editing_post_id}번은 자기 자신이므로 중복 · 관련 글에서 제외한다.")
     return "\n\n".join(parts)
 
 
@@ -103,13 +112,24 @@ def parse_final(content):
         return {"answer": content or ""}
 
 
-def run_agent(request="", title="", body="", tags="", llm=chat_with_tools, tool_runner=call_tool):
+def drop_self(result, post_id):
+    """수정 중인 글이 자기 자신을 중복/관련 글로 잡지 않게 최종 결과에서 뺀다 (프롬프트만으로는 안 지켜짐)."""
+    dup = result.get("duplicate")
+    if isinstance(dup, dict) and dup.get("post_id") == post_id:
+        result["duplicate"] = {"is_duplicate": False, "post_id": None,
+                               "reason": "비슷한 다른 글이 없습니다 (수정 중인 원래 글은 제외)."}
+    if isinstance(result.get("related_posts"), list):
+        result["related_posts"] = [p for p in result["related_posts"] if not (isinstance(p, dict) and p.get("id") == post_id)]
+    return result
+
+
+def run_agent(request="", title="", body="", tags="", editing_post_id=None, llm=chat_with_tools, tool_runner=call_tool):
     kind = classify(request, title, body)
     spec = TYPES[kind]
     schemas = openai_schemas(spec["tools"])
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT.format(label=spec["label"], goal=spec["goal"])},
-        {"role": "user", "content": build_user_message(request, title, body, tags)},
+        {"role": "user", "content": build_user_message(request, title, body, tags, editing_post_id)},
     ]
     log, tools_used, seen, counts = [], [], set(), {}
     start = time.monotonic()
@@ -159,6 +179,9 @@ def run_agent(request="", title="", body="", tags="", llm=chat_with_tools, tool_
                 if name not in tools_used:
                     tools_used.append(name)
                 output = tool_runner(name, args)
+                if editing_post_id and output["ok"] and isinstance(output["result"], list):
+                    # 검색 결과에서 수정 중인 원래 글을 빼서 모델이 아예 못 보게 한다
+                    output["result"] = [h for h in output["result"] if h.get("id") != editing_post_id]
                 if output["ok"]:
                     record(step, "tool_call", tool=name, args=args, ok=True, result=_short(output["result"]))
                 else:  # 실패 이유는 아래 tool 메시지로 모델에게 그대로 전달된다
@@ -173,5 +196,7 @@ def run_agent(request="", title="", body="", tags="", llm=chat_with_tools, tool_
         record(MAX_STEPS + 1, "final", forced=True)
         result = parse_final(reply["content"])
 
+    if editing_post_id:
+        result = drop_self(result, editing_post_id)
     return {"type": kind, "label": spec["label"], "result": result, "tools_used": tools_used,
             "stopped": stopped, "log": log}

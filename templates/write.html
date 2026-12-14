@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>글쓰기</h1>
-<form id="post-form">
+<h1>{{ "글 수정" if post_id else "글쓰기" }}</h1>
+<form id="post-form" data-post-id="{{ post_id or '' }}">
   <input name="author" placeholder="작성자" required>
   <input name="title" placeholder="제목" required>
   <textarea name="body" placeholder="본문" required></textarea>
