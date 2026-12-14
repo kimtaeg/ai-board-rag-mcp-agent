@@ -3,8 +3,9 @@ from rag.llm import chat, embed
 from rag.search import search
 
 # rag/eval.py 결과(2026-12-14, text-embedding-3-small, seed 30개)로 정함. 글이 많아지면 다시 돌려서 조정.
-# k=8: 정답 포함 100%(k=5는 94%), MIN_SCORE로 걸러서 프롬프트에 들어가는 글은 평균 4개
-TOP_K = 8
+# k=5: 정답 포함 94%, 프롬프트에 들어가는 글 평균 3.2개. k=8은 100%지만 이득 본 질문이 1개뿐이고
+# 관련 없는 글이 섞여 답이 애매해지는 경우가 있어 일반적인 범위(3~5)로 둠
+TOP_K = 5
 # 정답 글 최저 점수 0.329 / 근거 없는 질문 최고 점수 0.308 사이. 이보다 낮은 chunk는 근거로 안 씀
 MIN_SCORE = 0.32
 
