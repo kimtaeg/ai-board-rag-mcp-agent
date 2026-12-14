@@ -39,6 +39,17 @@ CREATE TABLE IF NOT EXISTS tool_logs (
     duration_ms INTEGER NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
+-- 에이전트 실행 기록 (요청, 분류, 사용한 tool, 단계별 로그, 최종 결과)
+CREATE TABLE IF NOT EXISTS agent_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    type TEXT NOT NULL,
+    input TEXT NOT NULL,
+    tools_used TEXT NOT NULL,
+    stopped TEXT NOT NULL,
+    log TEXT NOT NULL,
+    result TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
 """
 
 

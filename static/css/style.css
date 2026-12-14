@@ -269,3 +269,19 @@ button.tag:hover { background: var(--accent); color: #fff; }
 .agent-log ol { margin: 0.5rem 0 0; padding-left: 1.2rem; color: var(--muted); }
 .agent-log li.blocked, .agent-log li.tool_error { color: #b45309; }
 .agent-log li.final { color: var(--text); font-weight: 600; }
+
+/* ---------- 상세: 수정/삭제 ---------- */
+.post-admin { display: flex; gap: 0.5rem; align-items: center; }
+.button-link {
+  display: inline-block;
+  padding: 0.6rem 1.1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  font-weight: 600;
+}
+.button-link:hover { background: var(--bg); text-decoration: none; color: var(--text); }
+button.danger { background: var(--surface); color: var(--danger); border-color: var(--border); }
+button.danger:hover { background: color-mix(in srgb, var(--danger) 10%, transparent); }
+#summary-result { white-space: pre-wrap; }
+#summary-result.error { background: none; padding: 0; }

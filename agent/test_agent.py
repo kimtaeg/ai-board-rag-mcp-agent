@@ -58,7 +58,7 @@ r = run_agent(title="pintos 스레드", body="스케줄링", llm=llm, tool_runne
 assert r["type"] == "post_check" and r["stopped"] == "final" and r["result"] == FINAL
 assert r["tools_used"] == ["search_posts", "get_post", "recommend_tags"]
 assert [e["event"] for e in r["log"]] == ["classify", "tool_call", "tool_call", "tool_call", "final"]
-assert seen[0]["tools"] == ["search_posts", "get_post", "recommend_tags"]  # 유형별 허용 tool만 보냄
+assert seen[0]["tools"] == ["find_similar_posts", "search_posts", "get_post", "recommend_tags"]  # 유형별 허용 tool만 보냄
 tool_reply = json.loads(seen[1]["messages"][-1]["content"])
 assert tool_reply["ok"] and tool_reply["result"][0]["id"] == 1  # 검색 결과가 모델에게 전달됨
 
@@ -97,6 +97,13 @@ assert sum(e["event"] == "tool_call" for e in r["log"]) == MAX_CALLS_PER_TOOL
 assert sum(e["event"] == "blocked" for e in r["log"]) == MAX_STEPS - MAX_CALLS_PER_TOOL
 assert seen[-1]["tools"] == [] and r["log"][-1]["forced"] is True
 assert conn.execute("SELECT COUNT(*) FROM tool_logs").fetchone()[0] - n_logs_before == MAX_CALLS_PER_TOOL  # 차단된 건 실행 안 됨
+
+# 수정 중인 글(1번): 검색 결과와 최종 결과에서 자기 자신을 뺀다
+llm, seen = script(tools_msg(call("search_posts", query="pintos")), FINAL)
+r = run_agent(title="pintos 스레드", body="b", editing_post_id=1, llm=llm, tool_runner=runner)
+assert "1번은 자기 자신" in seen[0]["messages"][1]["content"]
+assert [h["id"] for h in json.loads(seen[1]["messages"][-1]["content"])["result"]] == []  # 1번이 검색에서 빠짐
+assert r["result"]["duplicate"]["is_duplicate"] is False and r["result"]["related_posts"] == []
 
 # 5) 깨진 JSON 인자 / 최종 답이 JSON이 아님
 llm, _ = script({"content": None, "tool_calls": [{"id": "x", "name": "search_posts", "arguments": "{oops"}]},

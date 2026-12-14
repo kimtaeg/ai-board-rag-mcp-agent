@@ -1,8 +1,24 @@
-// 글 작성
+// 글 작성 / 수정 (form에 data-post-id가 있으면 수정)
+const editId = document.getElementById("post-form").dataset.postId;
+
+if (editId) {
+  fetch(`/api/posts/${editId}`)
+    .then((res) => res.json())
+    .then((post) => {
+      if (post.error) return alert(post.error);
+      const f = document.getElementById("post-form");
+      f.author.value = post.author;
+      f.title.value = post.title;
+      f.body.value = post.body;
+      f.tags.value = post.tags.join(", ");
+    });
+  document.querySelector('#post-form button[type="submit"]').textContent = "수정 저장";
+}
+
 document.getElementById("post-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const res = await fetch("/api/posts", {
-    method: "POST",
+  const res = await fetch(editId ? `/api/posts/${editId}` : "/api/posts", {
+    method: editId ? "PUT" : "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(Object.fromEntries(new FormData(e.target))),
   });
@@ -109,7 +125,10 @@ checkBtn.addEventListener("click", async () => {
     const res = await fetch("/api/agent/run", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ request: "작성 중인 글을 점검해줘", title: fields.title, body: fields.body, tags: fields.tags }),
+      body: JSON.stringify({
+        request: "작성 중인 글을 점검해줘", title: fields.title, body: fields.body, tags: fields.tags,
+        editing_post_id: editId ? Number(editId) : null,
+      }),
     });
     const data = await res.json();
     if (!res.ok) return resultEl.replaceChildren(el("p", { className: "error" }, data.error));

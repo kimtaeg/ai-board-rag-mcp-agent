@@ -1,6 +1,6 @@
 """게시판 MCP 서버 (stdio): python -m mcp_tools.server
 
-MCP 클라이언트(Claude Desktop, MCP Inspector 등)에 tool 3개를 노출한다.
+MCP 클라이언트(Claude Desktop, MCP Inspector 등)에 tool 4개를 노출한다.
 실제 동작은 tools.call_tool이 하고, 여기서는 MCP 형식으로 감싸기만 한다.
 """
 from mcp.server.mcpserver import MCPServer
@@ -23,6 +23,11 @@ def run(name, **args):
 @mcp.tool(description=TOOLS["search_posts"]["description"])
 def search_posts(query: str, limit: int = 5) -> list[dict]:
     return run("search_posts", query=query, limit=limit)
+
+
+@mcp.tool(description=TOOLS["find_similar_posts"]["description"])
+def find_similar_posts(text: str, limit: int = 5) -> list[dict]:
+    return run("find_similar_posts", text=text, limit=limit)
 
 
 @mcp.tool(description=TOOLS["get_post"]["description"])

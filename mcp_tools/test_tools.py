@@ -42,6 +42,22 @@ tags = [t["tag"] for t in r["result"]]
 assert tags[:2] == ["pintos", "syscall"], r
 assert call("recommend_tags", title="아무 관련 없는 글")["result"] == []
 
+# find_similar_posts: 임베딩 없으면 unavailable, 있으면 글 단위 유사도순 (가짜 임베딩)
+import mcp_tools.tools as tools_mod
+from rag.documents import index_all
+assert err(call("find_similar_posts", text="pintos")) == "unavailable"
+WORDS = ["pintos", "스레드", "malloc", "fork"]
+fake_embed = lambda texts: [[t.lower().count(w) for w in WORDS] for t in texts]
+index_all(conn, fake_embed)
+tools_mod.embed = fake_embed
+r = call("find_similar_posts", text="pintos 스레드 이야기", limit=2)
+assert r["ok"] and [h["id"] for h in r["result"]] == [1, 3], r
+assert r["result"][0]["similarity"] > r["result"][1]["similarity"] and r["result"][0]["tags"] == ["pintos", "os"]
+def no_key(texts):
+    raise tools_mod.LLMNotConfigured("키 없음")
+tools_mod.embed = no_key
+assert err(call("find_similar_posts", text="x")) == "unavailable"
+
 # 입력 검증
 assert err(call("search_posts")) == "invalid_input"
 assert err(call("search_posts", query="  ")) == "invalid_input"
@@ -54,7 +70,7 @@ assert err(call("no_such_tool")) == "unknown_tool"
 
 # 호출 로그: 성공/실패 모두 기록
 logs = conn.execute("SELECT tool, ok, error FROM tool_logs ORDER BY id").fetchall()
-n_calls = 15  # 위에서 부른 횟수
+n_calls = 18  # 위에서 부른 횟수
 assert len(logs) == n_calls, len(logs)
 assert logs[0]["tool"] == "search_posts" and logs[0]["ok"] == 1 and logs[0]["error"] is None
 assert logs[-1]["tool"] == "no_such_tool" and logs[-1]["ok"] == 0 and "없는 tool" in logs[-1]["error"]

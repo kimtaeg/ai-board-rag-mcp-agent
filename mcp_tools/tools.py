@@ -3,7 +3,7 @@
 call_tool(name, args)가 유일한 입구다. MCP 서버(server.py)와 Day 5 에이전트가 모두 이걸 부른다.
 반환 형식
   성공: {"ok": True, "result": ...}
-  실패: {"ok": False, "error": {"code": "unknown_tool" | "invalid_input" | "not_found" | "internal", "message": str}}
+  실패: {"ok": False, "error": {"code": "unknown_tool" | "invalid_input" | "not_found" | "unavailable" | "internal", "message": str}}
 """
 import json
 import re
@@ -11,6 +11,8 @@ import time
 from collections import Counter
 
 from db import get_conn
+from rag.llm import LLMNotConfigured, embed
+from rag.search import rank_posts
 
 
 class ToolError(Exception):
@@ -39,6 +41,21 @@ def search_posts(conn, query, limit):
                          "score": score, "snippet": p["body"][:100]})
     hits.sort(key=lambda h: (-h["score"], -h["id"]))
     return hits[:limit]
+
+
+def find_similar_posts(conn, text, limit):
+    """임베딩 유사도로 뜻이 비슷한 글을 찾는다. 단어가 달라도 같은 주제면 찾는다(중복 판단용)."""
+    if conn.execute("SELECT 1 FROM chunks WHERE embedding IS NOT NULL LIMIT 1").fetchone() is None:
+        raise ToolError("unavailable", "임베딩된 글이 없습니다. python -m rag.build_index를 먼저 실행하세요. search_posts를 대신 쓰세요.")
+    try:
+        vec = embed([text])[0]
+    except LLMNotConfigured as e:
+        raise ToolError("unavailable", f"{e} search_posts를 대신 쓰세요.")
+    posts = {r["id"]: r for r in conn.execute("SELECT id, tags, body FROM posts")}
+    # 본문 앞부분을 같이 줘서, 모델이 get_post 없이도 후보끼리 내용을 비교할 수 있게 한다
+    return [{"id": pid, "title": title, "tags": [t for t in posts[pid]["tags"].split(",") if t],
+             "similarity": round(score, 3), "snippet": posts[pid]["body"][:150]}
+            for pid, title, score in rank_posts(conn, vec)[:limit] if pid in posts]
 
 
 def get_post(conn, post_id):
@@ -82,6 +99,14 @@ TOOLS = {
             "limit": {"type": "integer", "default": 5, "min": 1, "max": 20, "description": "최대 개수"},
         },
         "fn": search_posts,
+    },
+    "find_similar_posts": {
+        "description": "제목과 본문을 주면 임베딩 유사도(0~1)로 뜻이 비슷한 글을 찾는다. 단어가 달라도 같은 주제면 찾는다. 중복 판단에 쓴다.",
+        "params": {
+            "text": {"type": "string", "required": True, "max_length": 5000, "description": "비교할 글 (제목 + 본문)"},
+            "limit": {"type": "integer", "default": 5, "min": 1, "max": 20, "description": "최대 개수"},
+        },
+        "fn": find_similar_posts,
     },
     "get_post": {
         "description": "게시글 번호로 본문과 댓글을 가져온다.",

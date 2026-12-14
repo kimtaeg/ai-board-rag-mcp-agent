@@ -28,3 +28,11 @@ def search(conn, query_vec, k=4):
     ]
     hits.sort(key=lambda h: h["score"], reverse=True)
     return hits[:k]
+
+
+def rank_posts(conn, query_vec):
+    """글 단위 순위: 같은 글의 chunk는 가장 높은 점수 하나로 친다. -> [(post_id, title, score)]"""
+    best = {}
+    for h in search(conn, query_vec, k=10_000):
+        best.setdefault(h["post_id"], (h["post_id"], h["title"], h["score"]))
+    return list(best.values())

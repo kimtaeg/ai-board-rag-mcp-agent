@@ -5,7 +5,7 @@ seed 글 기준으로 정답 글 번호를 붙인 질문으로 검색만 돌린�
 """
 from db import get_conn
 from rag.llm import LLMNotConfigured, embed
-from rag.search import search
+from rag.search import rank_posts
 
 # (질문, 정답 게시글 id들) - seed.py의 POSTS 순서대로 id 1~30
 ANSWERABLE = [
@@ -42,11 +42,7 @@ THRESHOLDS = [0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5]
 
 
 def post_ranking(conn, vec):
-    """글 단위 순위: 같은 글의 chunk는 가장 높은 점수 하나로 친다."""
-    best = {}
-    for h in search(conn, vec, k=10_000):
-        best.setdefault(h["post_id"], h["score"])
-    return sorted(best.items(), key=lambda x: -x[1])
+    return [(pid, score) for pid, _, score in rank_posts(conn, vec)]
 
 
 def main():
