@@ -56,8 +56,12 @@ llm, seen = script(
 )
 r = run_agent(title="pintos 스레드", body="스케줄링", llm=llm, tool_runner=runner)
 assert r["type"] == "post_check" and r["stopped"] == "final" and r["result"] == FINAL
-assert r["tools_used"] == ["search_posts", "get_post", "recommend_tags"]
-assert [e["event"] for e in r["log"]] == ["classify", "tool_call", "tool_call", "tool_call", "final"]
+assert r["tools_used"] == ["find_similar_posts", "recommend_tags", "search_posts", "get_post"]
+assert [(e["step"], e.get("tool")) for e in r["log"]] == [
+    (0, None), (0, "find_similar_posts"), (0, "recommend_tags"),  # 글 점검은 두 tool을 모델 호출 전에 먼저 실행
+    (1, "search_posts"), (2, "get_post"), (2, "recommend_tags"), (3, None)]
+assert [m["role"] for m in seen[0]["messages"]] == ["system", "user", "assistant", "tool", "tool"]  # 첫 호출부터 결과를 봄
+assert json.loads(seen[0]["messages"][4]["content"])["ok"]  # 태그 추천 결과 (유사 글은 테스트 DB에 임베딩이 없어 실패해도 됨)
 assert seen[0]["tools"] == ["find_similar_posts", "search_posts", "get_post", "recommend_tags"]  # 유형별 허용 tool만 보냄
 tool_reply = json.loads(seen[1]["messages"][-1]["content"])
 assert tool_reply["ok"] and tool_reply["result"][0]["id"] == 1  # 검색 결과가 모델에게 전달됨

@@ -25,7 +25,8 @@ TYPES = {
         "tools": ["find_similar_posts", "search_posts", "get_post", "recommend_tags"],
         "goal": (
             "작성 중인 글을 점검한다.\n"
-            "1) find_similar_posts(제목+본문)로 뜻이 비슷한 글 후보를 찾는다. 실패하면 search_posts로 키워드 검색한다.\n"
+            "1) find_similar_posts(제목+본문)로 뜻이 비슷한 글 후보를 찾는다. 실패하면 search_posts로 키워드 검색한다. "
+            "작성 중인 글이 있으면 find_similar_posts와 recommend_tags는 이미 실행돼 결과가 대화에 있으니 다시 부르지 않는다.\n"
             "2) 유사도만으로 중복을 정하지 않는다. 같은 주제의 다른 내용도 0.6 가까이 나오고, 표현이 다른 중복은 0.4대도 나온다. "
             "상위 후보 3개의 snippet을 모두 비교하고(점수 1등이 정답이 아닐 수 있다), 가장 비슷한 후보는 get_post로 전체를 읽는다. "
             "다루는 문제와 해결 방법이 사실상 같을 때만 중복으로 판단한다. "
@@ -87,6 +88,7 @@ SYSTEM_PROMPT = """너는 게시판 도우미 에이전트다. 요청 유형: {l
 - 필요한 정보는 tool로 얻는다. 게시글에 없는 내용은 지어내지 않는다.
 - tool이 실패하면 오류 메시지를 읽고 인자를 고치거나 다른 tool을 쓴다.
 - 같은 tool을 같은 인자로 다시 부르지 않는다.
+- 서로 결과에 기대지 않는 tool은 한 번의 응답에서 함께 호출한다 (예: 후보 글 여러 개를 get_post로 동시에).
 - 충분히 알았으면 tool을 더 부르지 말고 바로 최종 JSON을 낸다."""
 
 
@@ -138,7 +140,51 @@ def run_agent(request="", title="", body="", tags="", editing_post_id=None, llm=
     def record(step, event, **info):
         log.append({"step": step, "event": event, "ms": round((time.monotonic() - start) * 1000), **info})
 
+    def execute(step, name, args, raw_args=None):
+        """안전장치(검증 · 허용 tool · 반복 · 한도)를 거쳐 tool 하나를 실행하고 모델에게 줄 결과를 돌려준다."""
+        key = (name, json.dumps(args, sort_keys=True, ensure_ascii=False))
+        if args is None:
+            output = {"ok": False, "error": {"code": "invalid_input", "message": "인자가 올바른 JSON이 아닙니다."}}
+            record(step, "tool_error", tool=name, args=raw_args, error=output["error"]["message"])
+        elif name not in spec["tools"]:
+            output = {"ok": False, "error": {"code": "not_allowed",
+                                             "message": f"이 요청에서는 {name}을(를) 쓸 수 없습니다. 가능: {', '.join(spec['tools'])}"}}
+            record(step, "blocked", tool=name, args=args, reason=output["error"]["message"])
+        elif key in seen:
+            output = {"ok": False, "error": {"code": "repeated",
+                                             "message": "같은 인자로 이미 호출했습니다. 앞의 결과를 쓰거나 다른 방법을 쓰세요."}}
+            record(step, "blocked", tool=name, args=args, reason="같은 인자로 반복 호출")
+        elif counts.get(name, 0) >= MAX_CALLS_PER_TOOL:
+            output = {"ok": False, "error": {"code": "limit",
+                                             "message": f"{name}은(는) {MAX_CALLS_PER_TOOL}번까지만 쓸 수 있습니다. 지금 정보로 답하세요."}}
+            record(step, "blocked", tool=name, args=args, reason=f"{name} 호출 한도 초과")
+        else:
+            seen.add(key)
+            counts[name] = counts.get(name, 0) + 1
+            if name not in tools_used:
+                tools_used.append(name)
+            output = tool_runner(name, args)
+            if editing_post_id and output["ok"] and isinstance(output["result"], list):
+                # 검색 결과에서 수정 중인 원래 글을 빼서 모델이 아예 못 보게 한다
+                output["result"] = [h for h in output["result"] if h.get("id") != editing_post_id]
+            if output["ok"]:
+                record(step, "tool_call", tool=name, args=args, ok=True, result=_short(output["result"]))
+            else:  # 실패 이유는 tool 메시지로 모델에게 그대로 전달된다
+                record(step, "tool_call", tool=name, args=args, ok=False, error=output["error"]["message"])
+        return output
+
     record(0, "classify", type=kind, label=spec["label"])
+    if kind == "post_check" and (title.strip() or body.strip()):
+        # 글 점검이면 항상 같은 입력으로 부르는 두 tool은 모델에게 묻지 않고 먼저 실행한다 (LLM 왕복 2번 절약).
+        # 어느 글을 자세히 읽을지(get_post), 키워드 검색을 더 할지는 여전히 모델이 고른다.
+        prefetch = [("find_similar_posts", {"text": f"{title}\n{body}".strip()}),
+                    ("recommend_tags", {"title": title or body[:50], "body": body})]
+        messages.append({"role": "assistant", "content": None, "tool_calls": [
+            {"id": f"prefetch_{i}", "type": "function",
+             "function": {"name": n, "arguments": json.dumps(a, ensure_ascii=False)}} for i, (n, a) in enumerate(prefetch)]})
+        for i, (n, a) in enumerate(prefetch):
+            messages.append({"role": "tool", "tool_call_id": f"prefetch_{i}",
+                             "content": json.dumps(execute(0, n, a), ensure_ascii=False)})
     stopped = "final"
     for step in range(1, MAX_STEPS + 1):
         reply = llm(messages, schemas, json_mode=True)
@@ -152,41 +198,11 @@ def run_agent(request="", title="", body="", tags="", editing_post_id=None, llm=
                             "function": {"name": c["name"], "arguments": c["arguments"]}} for c in reply["tool_calls"]],
         })
         for call in reply["tool_calls"]:
-            name = call["name"]
             try:
                 args = json.loads(call["arguments"] or "{}")
             except json.JSONDecodeError:
                 args = None
-            key = (name, json.dumps(args, sort_keys=True, ensure_ascii=False))
-
-            if args is None:
-                output = {"ok": False, "error": {"code": "invalid_input", "message": "인자가 올바른 JSON이 아닙니다."}}
-                record(step, "tool_error", tool=name, args=call["arguments"], error=output["error"]["message"])
-            elif name not in spec["tools"]:
-                output = {"ok": False, "error": {"code": "not_allowed",
-                                                 "message": f"이 요청에서는 {name}을(를) 쓸 수 없습니다. 가능: {', '.join(spec['tools'])}"}}
-                record(step, "blocked", tool=name, args=args, reason=output["error"]["message"])
-            elif key in seen:
-                output = {"ok": False, "error": {"code": "repeated",
-                                                 "message": "같은 인자로 이미 호출했습니다. 앞의 결과를 쓰거나 다른 방법을 쓰세요."}}
-                record(step, "blocked", tool=name, args=args, reason="같은 인자로 반복 호출")
-            elif counts.get(name, 0) >= MAX_CALLS_PER_TOOL:
-                output = {"ok": False, "error": {"code": "limit",
-                                                 "message": f"{name}은(는) {MAX_CALLS_PER_TOOL}번까지만 쓸 수 있습니다. 지금 정보로 답하세요."}}
-                record(step, "blocked", tool=name, args=args, reason=f"{name} 호출 한도 초과")
-            else:
-                seen.add(key)
-                counts[name] = counts.get(name, 0) + 1
-                if name not in tools_used:
-                    tools_used.append(name)
-                output = tool_runner(name, args)
-                if editing_post_id and output["ok"] and isinstance(output["result"], list):
-                    # 검색 결과에서 수정 중인 원래 글을 빼서 모델이 아예 못 보게 한다
-                    output["result"] = [h for h in output["result"] if h.get("id") != editing_post_id]
-                if output["ok"]:
-                    record(step, "tool_call", tool=name, args=args, ok=True, result=_short(output["result"]))
-                else:  # 실패 이유는 아래 tool 메시지로 모델에게 그대로 전달된다
-                    record(step, "tool_call", tool=name, args=args, ok=False, error=output["error"]["message"])
+            output = execute(step, call["name"], args, call["arguments"])
             messages.append({"role": "tool", "tool_call_id": call["id"],
                              "content": json.dumps(output, ensure_ascii=False)})
     else:
