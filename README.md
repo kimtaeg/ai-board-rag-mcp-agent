@@ -11,7 +11,7 @@
 
 | 영역 | 내용 | 상태 |
 |---|---|---|
-| 게시판 | 목록 · 상세(댓글, AI 요약) · 작성 · **수정 · 삭제** · AI 도우미, seed 글 30개 | ✅ |
+| 게시판 | 목록 · 상세(댓글, AI 요약) · 작성 · **수정 · 삭제** · AI 도우미, seed 글 33개 (긴 글 3개 포함) | ✅ |
 | API | 아래 [API](#api) 표 | ✅ |
 | RAG | 글 → 문서 → Recursive chunk → embedding → top-k 검색 → 출처 번호 답변, 근거 부족 시 LLM 호출 없이 안내 | ✅ |
 | MCP | tool 4개, 입력값 검증 · 공통 오류 응답 · 호출 로그(`tool_logs`), stdio MCP 서버 | ✅ |
@@ -25,7 +25,7 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 
 cp .env.example .env          # .env에 OPENAI_API_KEY 입력 (.env는 git에 안 올라감)
-.venv/bin/python seed.py      # board.db 생성 + 게시글 30개 (주의: 기존 글을 모두 지우고 다시 넣음)
+.venv/bin/python seed.py      # board.db 생성 + 게시글 33개 (주의: 기존 글을 모두 지우고 다시 넣음)
 .venv/bin/python -m rag.build_index   # 게시글 임베딩 (키 필요)
 
 .venv/bin/python -m flask --app app run --port 5001 --debug
@@ -67,9 +67,9 @@ http://127.0.0.1:5001 에서 확인합니다. macOS는 5000번을 AirPlay가 쓰
 ```
 app.py               Flask 앱: 페이지 라우트와 API
 db.py                SQLite 연결과 스키마 (posts, comments, chunks, tool_logs, agent_runs)
-seed.py              게시글 30개 · 댓글 5개
+seed.py              게시글 33개(31~33은 여러 chunk로 나뉘는 긴 글) · 댓글 5개
 rag/
-  llm.py             OpenAI 연결 (chat, chat_with_tools, embed)
+  llm.py             OpenAI 연결 (chat, chat_with_tools, embed), temperature 0 · timeout 30초
   documents.py       글 → 문서 → Recursive chunk → 임베딩 저장
   build_index.py     전체 글 임베딩: python -m rag.build_index
   search.py          코사인 유사도 top-k, 글 단위 순위
@@ -95,14 +95,14 @@ templates/, static/  화면 (HTML, CSS, JS)
    남는 게 없으면 LLM을 부르지 않고 "근거를 찾지 못했습니다"라고 답합니다.
 5. **답변**: 근거에 `[1]`, `[2]` 번호를 붙여 프롬프트에 넣고, 문장마다 출처 번호를 달게 합니다.
 
-`TOP_K`와 `MIN_SCORE`는 `python -m rag.eval` 결과로 정했습니다 (정답 라벨 질문 18개 + 근거 없는 질문 5개).
+`TOP_K`와 `MIN_SCORE`는 `python -m rag.eval` 결과로 정했습니다 (정답 라벨 질문 25개 중 7개는 긴 글 뒷부분 문단에만 답이 있음 + 근거 없는 질문 5개).
 
-| 설정 | 정답 글 포함 | 프롬프트에 들어가는 글 | 근거 없는 질문 통과 |
-|---|---|---|---|
-| **k=5, 0.32** | **94%** | 평균 3.2개 | 0/5 |
-| k=8, 0.32 | 100% | 평균 4.0개 | 0/5 |
+| k | 1 | 2 | 3 | 5 | 8 |
+|---|---|---|---|---|---|
+| 정답 글 포함 | 88% | 92% | 96% | **96%** | 96% |
 
-k=8은 정답 포함이 100%지만 이득을 본 질문이 1개(정답 글이 8위)뿐이고, 관련 없는 글이 섞여 답이 애매해지는 경우가 있어 k=5로 둡니다.
+- k=3부터 더 늘려도 오르지 않습니다. 긴 글은 chunk 여러 개가 한꺼번에 뽑히기도 해서 여유를 두고 5로 둡니다.
+- 정답 글 최저 점수 0.329, 근거 없는 질문 최고 점수 0.309라 `MIN_SCORE = 0.32`면 근거 없는 질문 5개를 모두 막고 정답은 하나도 놓치지 않습니다.
 
 글이 늘어나면 `rag.eval`을 다시 돌려 조정합니다.
 
@@ -144,7 +144,7 @@ MCP 클라이언트(예: Claude Desktop)에 연결하는 설정 예시:
 | 게시글 기반 질문 | 나머지 | 검색, 상세 |
 
 - 모델이 OpenAI function calling으로 tool을 고르고, 실행은 `call_tool`을 거칩니다 (검증 · 로그 동일 적용).
-- 최대 6회 반복 후에는 tool 없이 지금까지 정보로 답하게 합니다.
+- 최대 6회 반복 후에는 tool 없이 지금까지 정보로 답하게 합니다. 유형별 요청 15개를 2번씩 돌려 보니 LLM 호출은 2~5번(최대: 글 수정 점검)이어서 여유 1을 둔 값입니다.
 - 같은 tool을 같은 인자로 다시 부르거나, tool 하나를 3번 넘게 부르거나, 유형에 허용되지 않은 tool을 부르면 실행하지 않고 이유를 모델에게 알립니다.
 - tool 실패 메시지(예: "999번 게시글이 없습니다")를 모델에게 그대로 돌려줘 다른 방법을 시도하게 합니다.
 - 중복 판단은 유사도만 보지 않습니다. 같은 주제의 다른 글도 0.6 가까이 나오고, 표현이 다른 중복은 0.4대도 나와서,
