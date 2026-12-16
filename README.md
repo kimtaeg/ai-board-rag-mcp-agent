@@ -58,7 +58,7 @@ http://127.0.0.1:5001 에서 확인합니다. macOS는 5000번을 AirPlay가 쓰
 | POST | `/api/posts/<id>/comments` | 댓글 작성 `{author, body}` |
 | POST | `/api/posts/<id>/summary` | AI 요약 (3줄 + 댓글 반응) |
 | POST | `/api/rag/ask` | RAG 질의응답 `{question}` → `{answer, grounded, sources}` |
-| POST | `/api/agent/run` | 에이전트 `{request}` 또는 `{title, body, tags}` → `{type, result, tools_used, log, run_id}` |
+| POST | `/api/agent/run` | 에이전트 `{request}` 또는 `{title, body, tags, editing_post_id?}` → `{type, label, result, tools_used, stopped, log, run_id}` |
 
 오류는 모두 `{"error": "메시지"}` 형식입니다. 입력 오류 400, 없는 글 404, 키 없음 503, AI 호출 실패 502.
 
@@ -147,11 +147,12 @@ MCP 클라이언트(예: Claude Desktop)에 연결하는 설정 예시:
 - 글 점검은 매번 같은 입력으로 부르는 `find_similar_posts` · `recommend_tags`를 모델에게 묻기 전에 코드에서 먼저 실행해 결과를 넘깁니다.
   어느 글을 자세히 읽을지(`get_post`), 키워드 검색을 더 할지는 모델이 고릅니다. 서로 기대지 않는 tool은 한 번에 함께 부르게 합니다.
   (실측: 글 점검 5개 × 2회, 평균 7.6초 → 6.8초, LLM 호출 3.4 → 2.4번, 중복 판단 결과는 10/10 그대로)
-- 최대 6회 반복 후에는 tool 없이 지금까지 정보로 답하게 합니다. 유형별 요청 15개를 2번씩 돌려 보니 LLM 호출은 2~5번(최대: 글 수정 점검)이어서 여유 1을 둔 값입니다.
+- 최대 6회 반복 후에는 tool 없이 지금까지 정보로 답하게 합니다. 유형별 요청 15개를 2번씩 돌려 보니 LLM 호출은 2~5번(최대: 글 수정 점검)이어서 여유 1을 둔 값입니다 (선실행 적용 전 기준이라 지금은 더 적게 씁니다).
 - 같은 tool을 같은 인자로 다시 부르거나, tool 하나를 3번 넘게 부르거나, 유형에 허용되지 않은 tool을 부르면 실행하지 않고 이유를 모델에게 알립니다.
 - tool 실패 메시지(예: "999번 게시글이 없습니다")를 모델에게 그대로 돌려줘 다른 방법을 시도하게 합니다.
 - 중복 판단은 유사도만 보지 않습니다. 같은 주제의 다른 글도 0.6 가까이 나오고, 표현이 다른 중복은 0.4대도 나와서,
   상위 후보 3개의 본문을 비교하고 가장 비슷한 글은 전체를 읽은 뒤 판단합니다.
+- 글 수정 화면에서 점검하면(`editing_post_id`) 원래 글을 tool 결과와 최종 결과에서 코드로 빼서, 자기 자신을 중복으로 잡지 않습니다.
 - 실행마다 `agent_runs`에 입력, 분류, 사용한 tool, 단계별 로그, 결과를 저장합니다.
 
 ## 테스트
