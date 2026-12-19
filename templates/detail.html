@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block content %}
+<article id="post" data-post-id="{{ post_id }}">
+  <h1 id="title"></h1>
+  <p id="meta"></p>
+  <div id="body"></div>
+  <div class="actions">
+    <button type="button" id="summary-btn">AI 요약</button>
+    <span class="post-admin">
+      <a href="/posts/{{ post_id }}/edit" class="button-link">수정</a>
+      <button type="button" id="delete-btn" class="danger">삭제</button>
+    </span>
+  </div>
+  <div id="summary-result"></div>
+</article>
+<section>
+  <h2>댓글</h2>
+  <ul id="comment-list"></ul>
+  <form id="comment-form">
+    <input name="author" placeholder="작성자" required>
+    <textarea name="body" placeholder="댓글" required></textarea>
+    <button type="submit">댓글 작성</button>
+  </form>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/detail.js') }}"></script>
+{% endblock %}

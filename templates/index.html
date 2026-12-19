@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>게시물 목록</h1>
+<table>
+    <thead><tr><th>제목</th><th>작성자</th><th>태그</th><th>작성일</th></tr></thead>
+    <tbody id="post-list"></tbody>
+</table>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/list.js') }}"></script>
+{% endblock %}
